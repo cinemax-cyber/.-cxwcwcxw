@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cinémathèque – mes vidéos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#e9eef2; --surface:#ffffff; --ink:#101820; --muted:#5b6b79;
+  --line:#cdd6de; --accent:#1f5fff; --accent-ink:#ffffff; --danger:#c0322b;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e141a; --surface:#17202a; --ink:#e8eef3; --muted:#94a3b0;
+    --line:#2a3744; --accent:#6c93ff; --accent-ink:#0e141a; --danger:#ff7b72;
+    color-scheme: dark;
+  }
+}
+*{box-sizing:border-box}
+html{height:100%}
+body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);
+  font:16px/1.5 "Instrument Sans",system-ui,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:32px 20px 80px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:28px}
+h1{font:800 clamp(2.2rem,6vw,4rem)/0.95 "Bricolage Grotesque",sans-serif;margin:0;letter-spacing:-.03em}
+.sub{color:var(--muted);margin:8px 0 0;max-width:46ch}
+.bar{display:flex;gap:10px;align-items:center;font-size:.9rem;color:var(--muted)}
+button,input{font:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  padding:9px 16px;border-radius:8px;font-weight:600}
+button:hover{border-color:var(--ink)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.danger{color:var(--danger)}
+button:disabled{opacity:.5;cursor:progress}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:28px}
+.panel h2{margin:0 0 12px;font:700 1.2rem "Bricolage Grotesque",sans-serif}
+form{display:grid;gap:12px;grid-template-columns:1fr 1fr auto;align-items:end}
+label{display:grid;gap:4px;font-size:.85rem;color:var(--muted)}
+input{padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
+input[type=file]{padding:7px 10px}
+.row{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+#msg{min-height:1.4em;margin:10px 0 0;font-size:.9rem;color:var(--muted)}
+#msg.err{color:var(--danger)}
+.grid{display:grid;gap:20px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.card video{display:block;width:100%;aspect-ratio:16/9;background:#000}
+.card .meta{padding:12px 14px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.card h3{margin:0;font:700 1rem "Bricolage Grotesque",sans-serif;overflow-wrap:anywhere}
+.card small{color:var(--muted)}
+.empty{padding:48px 20px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:12px}
+.hidden{display:none!important}
+.setup{border-color:var(--danger)}
+@media (max-width:720px){form{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Cinémathèque</h1>
+      <p class="sub">Tes vidéos, hébergées sur Supabase, publiées avec GitHub Pages.</p>
+    </div>
+    <div class="bar">
+      <span id="who"></span>
+      <button id="logout" class="hidden">Se déconnecter</button>
+    </div>
+  </header>
+
+  <section id="setup" class="panel setup hidden">
+    <h2>Configuration manquante</h2>
+    <p>Ouvre <code>index.html</code> et remplace <code>SUPABASE_URL</code> et <code>SUPABASE_ANON_KEY</code> par les valeurs de ton projet (Project Settings → API).</p>
+  </section>
+
+  <section id="auth" class="panel hidden">
+    <h2>Connexion</h2>
+    <p class="sub" style="margin:0 0 12px">Tout le monde peut regarder. Il faut un compte pour ajouter des vidéos.</p>
+    <div style="display:grid;gap:12px;grid-template-columns:1fr 1fr">
+      <label>E-mail<input id="email" type="email" autocomplete="email"></label>
+      <label>Mot de passe<input id="password" type="password" autocomplete="current-password" minlength="6"></label>
+    </div>
+    <div class="row">
+      <button id="login" class="primary">Se connecter</button>
+      <button id="signup">Créer un compte</button>
+    </div>
+  </section>
+
+  <section id="upload" class="panel hidden">
+    <h2>Ajouter une vidéo</h2>
+    <form id="uploadForm">
+      <label>Titre<input id="title" required maxlength="120"></label>
+      <label>Fichier vidéo<input id="file" type="file" accept="video/*" required></label>
+      <button class="primary" id="send" type="submit">Envoyer</button>
+    </form>
+  </section>
+  <p id="msg" role="status"></p>
+
+  <main>
+    <div id="list" class="grid"></div>
+    <div id="empty" class="empty hidden">Aucune vidéo pour l’instant. Connecte-toi pour ajouter la première.</div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// ====== À MODIFIER ======
+const SUPABASE_URL = "https://cfjnnaetksrlxflykzef.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNmam5uYWV0a3NybHhmbHlremVmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NTE0MDYsImV4cCI6MjExMTUyNzQwNn0.wEmZswxA8d23t7bk1Hl_meBi-uThBeZiOMXp8-LUU3k";
+const BUCKET = "videos";
+const MAX_MB = 50; // limite par défaut du plan gratuit Supabase
+// ========================
+
+const $ = id => document.getElementById(id);
+const msg = (t, err=false) => { $("msg").textContent = t; $("msg").className = err ? "err" : ""; };
+
+if (!SUPABASE_URL || SUPABASE_URL.includes("VOTRE-PROJET")) {
+  $("setup").classList.remove("hidden");
+} else {
+  init();
+}
+
+async function init() {
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  let user = null;
+
+  const refreshUI = () => {
+    $("auth").classList.toggle("hidden", !!user);
+    $("upload").classList.toggle("hidden", !user);
+    $("logout").classList.toggle("hidden", !user);
+    $("who").textContent = user ? user.email : "";
+  };
+
+  async function load() {
+    const { data, error } = await sb.from("videos").select("*").order("created_at", { ascending: false });
+    if (error) return msg("Impossible de charger les vidéos : " + error.message, true);
+    const list = $("list");
+    list.innerHTML = "";
+    $("empty").classList.toggle("hidden", data.length > 0);
+    for (const v of data) {
+      const url = sb.storage.from(BUCKET).getPublicUrl(v.path).data.publicUrl;
+      const card = document.createElement("article");
+      card.className = "card";
+      const vid = document.createElement("video");
+      vid.controls = true; vid.preload = "metadata"; vid.src = url;
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      const box = document.createElement("div");
+      const h = document.createElement("h3"); h.textContent = v.title;
+      const s = document.createElement("small");
+      s.textContent = new Date(v.created_at).toLocaleDateString("fr-FR", { day:"numeric", month:"long", year:"numeric" });
+      box.append(h, s);
+      meta.append(box);
+      if (user && v.user_id === user.id) {
+        const del = document.createElement("button");
+        del.className = "danger"; del.textContent = "Supprimer";
+        del.onclick = async () => {
+          if (!confirm("Supprimer « " + v.title + " » ?")) return;
+          await sb.storage.from(BUCKET).remove([v.path]);
+          const { error } = await sb.from("videos").delete().eq("id", v.id);
+          if (error) return msg("Suppression impossible : " + error.message, true);
+          msg("Vidéo supprimée."); load();
+        };
+        meta.append(del);
+      }
+      card.append(vid, meta);
+      list.append(card);
+    }
+  }
+
+  const { data: { session } } = await sb.auth.getSession();
+  user = session?.user ?? null;
+  refreshUI();
+  sb.auth.onAuthStateChange((_e, s) => { user = s?.user ?? null; refreshUI(); load(); });
+  load();
+
+  const creds = () => ({ email: $("email").value.trim(), password: $("password").value });
+  $("login").onclick = async () => {
+    const { error } = await sb.auth.signInWithPassword(creds());
+    msg(error ? "Connexion impossible : " + error.message : "Connecté.", !!error);
+  };
+  $("signup").onclick = async () => {
+    const { error } = await sb.auth.signUp(creds());
+    msg(error ? "Inscription impossible : " + error.message
+              : "Compte créé. Vérifie ta boîte mail si la confirmation est activée, puis connecte-toi.", !!error);
+  };
+  $("logout").onclick = () => sb.auth.signOut();
+
+  $("uploadForm").onsubmit = async e => {
+    e.preventDefault();
+    const file = $("file").files[0];
+    if (!file) return;
+    if (file.size > MAX_MB * 1024 * 1024) return msg(`Fichier trop lourd (max ${MAX_MB} Mo).`, true);
+    $("send").disabled = true;
+    msg("Envoi en cours… ne ferme pas la page.");
+    const safe = file.name.normalize("NFD").replace(/[^\w.\-]+/g, "_");
+    const path = `${user.id}/${Date.now()}-${safe}`;
+    const up = await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type });
+    if (up.error) { $("send").disabled = false; return msg("Envoi impossible : " + up.error.message, true); }
+    const { error } = await sb.from("videos").insert({ title: $("title").value.trim(), path, user_id: user.id });
+    $("send").disabled = false;
+    if (error) return msg("Vidéo envoyée mais non enregistrée : " + error.message, true);
+    $("uploadForm").reset();
+    msg("Vidéo ajoutée."); load();
+  };
+}
+</script>
+</body>
+</html>
